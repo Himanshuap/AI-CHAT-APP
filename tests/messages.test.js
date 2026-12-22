@@ -23,49 +23,84 @@ afterAll(async () => {
   await mongoose.disconnect();
 });
 
-async function getToken() {
-  const user = { name: 'Himanshu', email: 'himanshu@gmail.com', password: 'test1234' };
+async function getToken(name = 'Himanshu') {
+  const user = { name, email: `${name.toLowerCase()}@gmail.com`, password: 'test1234' };
   await request(app).post('/auth/signup').send(user);
   const res = await request(app).post('/auth/login').send({ email: user.email, password: user.password });
   return res.body.token;
 }
 
-describe('Messages', () => {
+async function createRoom(token, name = 'general') {
+  const res = await request(app).post('/rooms').set('Authorization', `Bearer ${token}`).send({ name });
+  return res.body._id;
+}
+
+function sendMessage(token, roomId, body) {
+  return request(app).post(`/rooms/${roomId}/messages`).set('Authorization', `Bearer ${token}`).send(body);
+}
+
+function getMessages(token, roomId) {
+  return request(app).get(`/rooms/${roomId}/messages`).set('Authorization', `Bearer ${token}`);
+}
+
+describe('Room messages', () => {
   test('sending without a token returns 401', async () => {
-    const res = await request(app).post('/messages').send({ text: 'hi' });
+    const roomId = await createRoom(await getToken());
+    const res = await request(app).post(`/rooms/${roomId}/messages`).send({ text: 'hi' });
     expect(res.status).toBe(401);
   });
 
-  test('sending a message saves it with the sender name', async () => {
+  test('a member can send a message, saved with the sender name and room', async () => {
     const token = await getToken();
-    const res = await request(app).post('/messages').set('Authorization', `Bearer ${token}`).send({ text: 'hi' });
+    const roomId = await createRoom(token);
+    const res = await sendMessage(token, roomId, { text: 'hi' });
     expect(res.status).toBe(201);
     expect(res.body.text).toBe('hi');
     expect(res.body.sender.name).toBe('Himanshu');
+    expect(res.body.room).toBe(roomId);
   });
 
   test('text as a number returns 400', async () => {
     const token = await getToken();
-    const res = await request(app).post('/messages').set('Authorization', `Bearer ${token}`).send({ text: 123 });
+    const roomId = await createRoom(token);
+    const res = await sendMessage(token, roomId, { text: 123 });
     expect(res.status).toBe(400);
   });
 
   test('a fake sender in the body is ignored', async () => {
     const token = await getToken();
-    const res = await request(app)
-      .post('/messages')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ text: 'hi', sender: '000000000000000000000000' });
+    const roomId = await createRoom(token);
+    const res = await sendMessage(token, roomId, { text: 'hi', sender: '000000000000000000000000' });
     expect(res.body.sender.name).toBe('Himanshu');
   });
 
-  test('getting messages returns the list, newest first', async () => {
+  test('getting messages returns only this room, newest first', async () => {
     const token = await getToken();
-    await request(app).post('/messages').set('Authorization', `Bearer ${token}`).send({ text: 'first' });
-    await request(app).post('/messages').set('Authorization', `Bearer ${token}`).send({ text: 'second' });
-    const res = await request(app).get('/messages').set('Authorization', `Bearer ${token}`);
+    const roomId = await createRoom(token);
+    const otherRoomId = await createRoom(token, 'random');
+    await sendMessage(token, roomId, { text: 'first' });
+    await sendMessage(token, roomId, { text: 'second' });
+    await sendMessage(token, otherRoomId, { text: 'other room' });
+
+    const res = await getMessages(token, roomId);
     expect(res.status).toBe(200);
-    expect(res.body.length).toBe(2);
-    expect(res.body[0].text).toBe('second');
+    expect(res.body.map((m) => m.text)).toEqual(['second', 'first']);
+  });
+
+  test('a non-member gets 403 for reading and sending, and 200 after joining', async () => {
+    const roomId = await createRoom(await getToken());
+    const outsider = await getToken('Riya');
+
+    expect((await getMessages(outsider, roomId)).status).toBe(403);
+    expect((await sendMessage(outsider, roomId, { text: 'hi' })).status).toBe(403);
+
+    await request(app).post(`/rooms/${roomId}/join`).set('Authorization', `Bearer ${outsider}`);
+    expect((await getMessages(outsider, roomId)).status).toBe(200);
+  });
+
+  test('an invalid or unknown room id returns 404', async () => {
+    const token = await getToken();
+    expect((await getMessages(token, 'abc')).status).toBe(404);
+    expect((await getMessages(token, '000000000000000000000000')).status).toBe(404);
   });
 });

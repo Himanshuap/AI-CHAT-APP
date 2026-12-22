@@ -2,14 +2,14 @@
 
 ✅ Phase 0 — REST backend: signup, login (JWT), auth middleware, messages, Zod, Jest tests, Docker
 ✅ Phase 1 — Live chat with Socket.io (socket auth at handshake, ack, broadcast)
-🟡 Phase 2 — Rooms (Piece 1 done: Room model, create / join ($addToSet) / list all / list mine)
+🟡 Phase 2 — Rooms (Piece 1 done: Room model, create / join ($addToSet) / list all / list mine; Piece 2 done: members-only messages)
 
 ---
 
 ## Phase 2 — Rooms (finish)
-Piece 1 is done. Piece 2 may be half-typed: check the Message model, roomService and messageService first.
+Pieces 1 and 2 are done.
 
-- **Piece 2: members-only messages**
+- ✅ **Piece 2: members-only messages**
   - Message model: `room` field (ObjectId ref Room, required, `index: true`)
   - roomService.assertMember(roomId, userId): invalid id → 404, room missing → 404, not a member → 403 (compare with ObjectId `.equals()`, not `===`)
   - messageService: sendMessage({ text, senderId, roomId }) and getRoomMessages(roomId)
