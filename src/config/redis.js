@@ -12,15 +12,17 @@ const logError = (err) => console.error('Redis error:', err.message);
 const redis = new Redis(url, { lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
 redis.on('error', logError);
 
-// The Socket.io adapter needs two more connections: one that is subscribed can't run other commands.
-// These do wait for Redis to come back (null = no retry limit), because the adapter doesn't catch errors.
-function createPubSub() {
-  const options = { enableOfflineQueue: true, maxRetriesPerRequest: null };
-  const pub = redis.duplicate(options);
-  const sub = redis.duplicate(options);
-  pub.on('error', logError);
-  sub.on('error', logError);
-  return { pub, sub };
+// A connection that waits for Redis to come back (null = no retry limit).
+// The Socket.io adapter and emitter need it because they don't catch errors; a BullMQ worker requires it.
+function createWaitingConnection() {
+  const connection = redis.duplicate({ enableOfflineQueue: true, maxRetriesPerRequest: null });
+  connection.on('error', logError);
+  return connection;
 }
 
-module.exports = { redis, createPubSub };
+// The Socket.io adapter needs two more connections: one that is subscribed can't run other commands
+function createPubSub() {
+  return { pub: createWaitingConnection(), sub: createWaitingConnection() };
+}
+
+module.exports = { redis, createWaitingConnection, createPubSub };

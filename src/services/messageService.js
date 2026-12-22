@@ -55,4 +55,13 @@ async function findMessages({ roomId, before, limit }) {
   return { messages, nextCursor: hasMore ? messages[messages.length - 1]._id : null };
 }
 
-module.exports = { sendMessage, getRoomMessages };
+// The last user messages, oldest first (for /summarize). Skips images, AI replies and commands.
+async function getLatestTexts(roomId, limit) {
+  const messages = await Message.find({ room: roomId, type: 'text', text: { $not: /^(\/|@ai(\s|$))/i } })
+    .sort({ _id: -1 })
+    .limit(limit)
+    .populate('sender', 'name');
+  return messages.reverse();
+}
+
+module.exports = { sendMessage, getRoomMessages, getLatestTexts };

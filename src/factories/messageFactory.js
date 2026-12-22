@@ -3,7 +3,7 @@
 const builders = {
   text: ({ text, senderId }) => ({ text, sender: senderId }),
   image: ({ imageUrl, senderId }) => ({ imageUrl, sender: senderId }),
-  ai: ({ text }) => ({ text }), // no sender: it is not written by a user (used in Phase 5)
+  ai: ({ text }) => ({ text }), // no sender: it is not written by a user
 };
 
 function createMessageData({ type, roomId, ...fields }) {

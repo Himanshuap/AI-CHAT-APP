@@ -3,6 +3,7 @@ const httpError = require('../utils/httpError');
 
 const LOGIN_LIMIT = { name: 'login', max: 5, windowSeconds: 60 };
 const MESSAGE_LIMIT = { name: 'message', max: 20, windowSeconds: 10 };
+const AI_LIMIT = { name: 'ai', max: 5, windowSeconds: 60 }; // each AI call costs money
 
 // Fixed window: count requests in one Redis key that expires when the window ends.
 // id is who we are counting: an IP or a user id.
@@ -26,4 +27,4 @@ async function checkLimit({ name, max, windowSeconds }, id) {
   if (count > max) throw httpError(`Too many requests, try again in ${Math.max(secondsLeft, 1)}s`, 429);
 }
 
-module.exports = { checkLimit, LOGIN_LIMIT, MESSAGE_LIMIT };
+module.exports = { checkLimit, LOGIN_LIMIT, MESSAGE_LIMIT, AI_LIMIT };

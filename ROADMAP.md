@@ -5,6 +5,7 @@
 ✅ Phase 2 — Rooms: members-only messages, socket rooms, cursor pagination, test page, tests
 ✅ Phase 3 — Redis: Socket.io adapter, presence, typing, message cache, Nginx + 2 app servers, k6 load test
 ✅ Phase 4 — Rate limiting, image upload (local or S3 storage), message factory
+✅ Phase 5 — AI assistant: @ai and slash commands, BullMQ worker, streamed replies, retries, mock or Claude provider
 
 ---
 
@@ -43,7 +44,7 @@ All pieces are done.
   LocalStorage (default) and S3Storage (used only if AWS keys exist), chosen by env STORAGE_DRIVER
 - Message types through a small Factory: text | image | ai
 
-## Phase 5 — AI assistant
+## ✅ Phase 5 — AI assistant
 - A message starting with `@ai` in a room triggers an AI reply
 - AI provider interface (Adapter): a real provider (API key from env) + a MockProvider used when no key is set,
   so tests and demos work without a key

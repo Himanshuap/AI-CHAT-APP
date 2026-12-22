@@ -10,6 +10,7 @@
     #typing { color: gray; height: 20px; }
     #messages img { display: block; max-width: 200px; max-height: 200px; }
     #error { color: red; }
+    #notice { color: gray; white-space: pre-line; }
   </style>
 </head>
 <body>
@@ -38,8 +39,9 @@
       <button id="olderBtn">Load older</button>
       <div id="messages"></div>
       <div id="typing"></div>
-      <input id="text" placeholder="Type a message" />
+      <input id="text" placeholder="Type a message, or /help" />
       <button id="sendBtn">Send</button>
+      <div id="notice"></div>
       <p>
         <input id="image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
         <button id="imageBtn">Send image</button>
@@ -57,6 +59,7 @@
     let nextCursor = null;
     let shownIds = new Set();
     let typingTimer;
+    let aiReplies = {}; // replyId → { div, attempt } for AI replies that are still being written
     const $ = (id) => document.getElementById(id);
 
     async function api(path, method = 'GET', body) {
@@ -85,7 +88,8 @@
       if (shownIds.has(msg._id)) return;
       shownIds.add(msg._id);
       const div = document.createElement('div');
-      div.textContent = `${msg.sender.name}: ${msg.text || ''}`;
+      const name = msg.type === 'ai' ? 'AI' : msg.sender.name;
+      div.textContent = `${name}: ${msg.text || ''}`;
       if (msg.type === 'image') {
         const img = document.createElement('img');
         img.src = msg.imageUrl;
@@ -94,6 +98,26 @@
         div.append(img);
       }
       $('messages')[position](div); // 'append' or 'prepend'
+    }
+
+    function showAiToken({ replyId, attempt, text }) {
+      const reply = (aiReplies[replyId] ??= { div: document.createElement('div') });
+      // First token, or the worker is retrying: start the text again
+      if (reply.attempt !== attempt) {
+        reply.attempt = attempt;
+        reply.div.textContent = 'AI: ';
+        $('messages').append(reply.div);
+      }
+      reply.div.append(text);
+      $('messages').scrollTop = $('messages').scrollHeight;
+    }
+
+    // Replace the live text with the saved message
+    function showAiDone({ replyId, message }) {
+      aiReplies[replyId]?.div.remove();
+      delete aiReplies[replyId];
+      showMessage(message, 'append');
+      $('messages').scrollTop = $('messages').scrollHeight;
     }
 
     async function loadPage(roomId) {
@@ -123,7 +147,9 @@
       currentRoom = room;
       nextCursor = null;
       shownIds = new Set();
+      aiReplies = {};
       $('messages').replaceChildren();
+      $('notice').textContent = '';
       $('online').textContent = '';
       showTyping('');
       $('olderBtn').style.display = 'none';
@@ -163,6 +189,12 @@
         showTyping('');
         $('messages').scrollTop = $('messages').scrollHeight;
       });
+      socket.on('ai:token', (data) => {
+        if (data.roomId === currentRoom?._id) showAiToken(data);
+      });
+      socket.on('ai:done', (data) => {
+        if (data.roomId === currentRoom?._id) showAiDone(data);
+      });
       socket.on('typing', ({ roomId, name }) => {
         if (roomId === currentRoom?._id) showTyping(name);
       });
@@ -197,6 +229,7 @@
       const res = await socket.emitWithAck('message:send', { roomId: currentRoom._id, text: $('text').value });
       if (res.error) throw new Error(res.error);
       $('text').value = '';
+      $('notice').textContent = res.notice || ''; // only /help sends one
     });
 
     // The new message comes back through the socket, like a text message

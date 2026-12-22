@@ -3,9 +3,11 @@ const roomService = require('../services/roomService');
 const authService = require('../services/authService');
 const presenceService = require('../services/presenceService');
 const { checkLimit, MESSAGE_LIMIT } = require('../services/rateLimitService');
+const parseCommand = require('../commands');
 const { roomIdSchema, socketMessageSchema } = require('../validators/schemas');
 
 // Wraps a socket event: validate the data, run the logic, send the result (or the error) in the ack.
+// logic can return extra fields for the ack, e.g. { notice } from /help.
 function handle(schema, logic) {
   return async (data, ack) => {
     // A client can send anything as ack; calling a non-function would crash the server
@@ -15,8 +17,8 @@ function handle(schema, logic) {
     if (!result.success) return reply({ error: result.error.issues[0].message });
 
     try {
-      await logic(result.data);
-      reply({ ok: true });
+      const extra = await logic(result.data);
+      reply({ ok: true, ...extra });
     } catch (err) {
       if (!err.status) console.error(err.message);
       reply({ error: err.status ? err.message : 'Something went wrong' });
@@ -35,8 +37,15 @@ function registerMessageHandlers(io, socket) {
     await checkLimit(MESSAGE_LIMIT, socket.userId);
     // Checked again here: a client can send without ever calling room:join
     const room = await roomService.assertMember(roomId, socket.userId);
-    const message = await messageService.sendMessage({ text, senderId: socket.userId, roomId: room._id });
-    io.to(`room:${room._id}`).emit('message:new', message);
+
+    const postMessage = async () => {
+      const message = await messageService.sendMessage({ text, senderId: socket.userId, roomId: room._id });
+      io.to(`room:${room._id}`).emit('message:new', message);
+    };
+
+    const parsed = parseCommand(text);
+    if (!parsed) return postMessage();
+    return parsed.command.execute({ args: parsed.args, userId: socket.userId, roomId: room._id, postMessage });
   }));
 
   socket.on('typing', handle(roomIdSchema, async ({ roomId }) => {

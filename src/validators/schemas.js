@@ -1,6 +1,7 @@
 const { z } = require('zod');
 
 const DEFAULT_PAGE_SIZE = 20;
+const MAX_STORED_TEXT = 10000; // AI replies can be longer than a user's 2000 characters
 
 const signupSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(50),
@@ -36,6 +37,7 @@ const createRoomSchema = z.object({
 
 module.exports = {
   DEFAULT_PAGE_SIZE,
+  MAX_STORED_TEXT,
   signupSchema,
   loginSchema,
   messageSchema,

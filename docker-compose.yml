@@ -1,4 +1,4 @@
-# Shared by both app containers
+# Shared by both app containers and the AI worker
 x-app: &app
   build: .
   environment:
@@ -14,6 +14,8 @@ x-app: &app
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     AWS_REGION: ${AWS_REGION:-}
     S3_BUCKET: ${S3_BUCKET:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    AI_MODEL: ${AI_MODEL:-}
   # Shared folder: app2 can serve an image that was uploaded to app1
   volumes:
     - uploads:/app/uploads
@@ -44,6 +46,11 @@ services:
     <<: *app
     ports:
       - "5002:5000"
+
+  # Same image, different command. It takes AI jobs from Redis, so it needs no port.
+  worker:
+    <<: *app
+    command: node src/worker.js
 
   mongo:
     image: mongo:7
