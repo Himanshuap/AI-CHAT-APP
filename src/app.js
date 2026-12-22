@@ -12,7 +12,8 @@ const app = express();
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '..', 'public'))); 
+// The built React app. In development Vite serves it instead (see client/vite.config.js).
+app.use(express.static(path.join(__dirname, '..', 'client', 'dist')));
 // nosniff: the browser must treat the file as an image, even if its content is really HTML
 app.use('/uploads', express.static(UPLOAD_DIR, {
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),

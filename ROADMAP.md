@@ -6,6 +6,7 @@
 ✅ Phase 3 — Redis: Socket.io adapter, presence, typing, message cache, Nginx + 2 app servers, k6 load test
 ✅ Phase 4 — Rate limiting, image upload (local or S3 storage), message factory
 ✅ Phase 5 — AI assistant: @ai and slash commands, BullMQ worker, streamed replies, retries, mock or Claude provider
+✅ Phase 5.5 — React frontend (Vite, in /client): login, rooms, live chat, typing, online users, images, streamed AI replies
 
 ---
 
@@ -53,7 +54,7 @@ All pieces are done.
 - Retries with backoff; a failed job posts an error message in the room
 - Command pattern for slash commands: `/ai`, `/summarize` (last N messages), `/help`
 
-## Phase 5.5 — React frontend (Vite, in /client)
+## ✅ Phase 5.5 — React frontend (Vite, in /client)
 - Login/signup, room list (mine + all, create/join), chat view with history + "load older"
 - Live messages, typing indicator, online users, image upload, streaming AI reply
 - Minimal clean styling. Uses the same backend
