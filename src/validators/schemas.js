@@ -15,4 +15,9 @@ const messageSchema = z.object({
   text: z.string().trim().min(1, 'Text is required').max(2000),
 });
 
-module.exports = { signupSchema, loginSchema, messageSchema };
+const createRoomSchema = z.object({
+  name: z.string().trim().toLowerCase().min(2, 'Room name must be at least 2 characters').max(50),
+});
+
+module.exports = { signupSchema, loginSchema, messageSchema, createRoomSchema };
+

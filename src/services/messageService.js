@@ -1,15 +1,15 @@
 const Message = require('../models/Message');
 
-async function sendMessage({ text, senderId }) {
-  const message = await Message.create({ text, sender: senderId });
+async function sendMessage({ text, senderId, roomId }) {
+  const message = await Message.create({ text, sender: senderId, room: roomId });
   return message.populate('sender', 'name');
 }
 
-async function getMessages() {
-  return Message.find()
+async function getRoomMessages(roomId) {
+  return Message.find({ room: roomId })
     .sort({ createdAt: -1 })
-    .limit(50)
+    .limit(20)
     .populate('sender', 'name');
 }
 
-module.exports = { sendMessage, getMessages };
+module.exports = { sendMessage, getRoomMessages };
