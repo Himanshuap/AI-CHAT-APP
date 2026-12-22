@@ -6,7 +6,8 @@
   <style>
     body { font-family: sans-serif; max-width: 600px; margin: 20px auto; }
     #messages { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 8px; margin: 10px 0; }
-    #chat { display: none; }
+    #chat, #room, #olderBtn { display: none; }
+    #error { color: red; }
   </style>
 </head>
 <body>
@@ -15,58 +16,147 @@
     <input id="email" placeholder="email" />
     <input id="password" type="password" placeholder="password" />
     <button id="loginBtn">Login</button>
-    <p id="loginError" style="color:red"></p>
   </div>
 
   <div id="chat">
     <h3 id="who"></h3>
-    <div id="messages"></div>
-    <input id="text" placeholder="Type a message" />
-    <button id="sendBtn">Send</button>
-    <p id="sendError" style="color:red"></p>
+    <p>
+      <input id="roomName" placeholder="New room name" />
+      <button id="createBtn">Create</button>
+    </p>
+    <p>
+      All rooms: <select id="allRooms"></select>
+      <button id="joinBtn">Join</button>
+    </p>
+    <p>My rooms: <span id="myRooms"></span></p>
+
+    <div id="room">
+      <h3 id="roomTitle"></h3>
+      <button id="olderBtn">Load older</button>
+      <div id="messages"></div>
+      <input id="text" placeholder="Type a message" />
+      <button id="sendBtn">Send</button>
+    </div>
   </div>
+
+  <p id="error"></p>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
     let socket;
+    let token;
+    let currentRoom = null;
+    let nextCursor = null;
+    let shownIds = new Set();
     const $ = (id) => document.getElementById(id);
 
-    function addMessage(msg) {
+    async function api(path, method = 'GET', body) {
+      const res = await fetch(path, {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: body && JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    }
+
+    // Runs a click handler and shows any error on the page
+    function onClick(id, fn) {
+      $(id).onclick = async () => {
+        $('error').textContent = '';
+        try { await fn(); } catch (err) { $('error').textContent = err.message; }
+      };
+    }
+
+    // The same message can come from history and from the socket, so skip ones already shown
+    function showMessage(msg, position) {
+      if (shownIds.has(msg._id)) return;
+      shownIds.add(msg._id);
       const div = document.createElement('div');
       div.textContent = `${msg.sender.name}: ${msg.text}`;
-      $('messages').appendChild(div);
+      $('messages')[position](div); // 'append' or 'prepend'
+    }
+
+    async function loadPage(roomId) {
+      const query = nextCursor ? `?before=${nextCursor}` : '';
+      const page = await api(`/rooms/${roomId}/messages${query}`);
+      if (roomId !== currentRoom?._id) return; // user switched rooms while this was loading
+      page.messages.forEach((msg) => showMessage(msg, 'prepend')); // newest first, so prepend each
+      nextCursor = page.nextCursor;
+      $('olderBtn').style.display = nextCursor ? 'inline' : 'none';
+    }
+
+    async function openRoom(room) {
+      currentRoom = room;
+      nextCursor = null;
+      shownIds = new Set();
+      $('messages').replaceChildren();
+      $('olderBtn').style.display = 'none';
+      $('roomTitle').textContent = `# ${room.name}`;
+      $('room').style.display = 'block';
+
+      // Join before loading history, so a message sent in between is not missed
+      const res = await socket.emitWithAck('room:join', { roomId: room._id });
+      if (res.error) throw new Error(res.error);
+      await loadPage(room._id);
       $('messages').scrollTop = $('messages').scrollHeight;
     }
 
-    $('loginBtn').onclick = async () => {
-      const res = await fetch('/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: $('email').value, password: $('password').value }),
-      });
-      const data = await res.json();
-      if (!res.ok) return ($('loginError').textContent = data.error);
+    async function loadRooms() {
+      const [all, mine] = await Promise.all([api('/rooms'), api('/rooms/mine')]);
+      $('allRooms').replaceChildren(...all.map((room) => new Option(room.name, room._id)));
+      $('myRooms').replaceChildren(...mine.map((room) => {
+        const button = document.createElement('button');
+        button.id = `room-${room._id}`;
+        button.textContent = room.name;
+        return button;
+      }));
+      mine.forEach((room) => onClick(`room-${room._id}`, () => openRoom(room)));
+    }
 
-      const token = data.token;
+    onClick('loginBtn', async () => {
+      const data = await api('/auth/login', 'POST', { email: $('email').value, password: $('password').value });
+      token = data.token;
       $('login').style.display = 'none';
       $('chat').style.display = 'block';
       $('who').textContent = `Logged in as ${data.user.name}`;
 
-      const history = await fetch('/messages', {
-        headers: { Authorization: `Bearer ${token}` },
-      }).then((r) => r.json());
-      history.reverse().forEach(addMessage);
-
       socket = io({ auth: { token } });
-      socket.on('message:new', addMessage);
-    };
-
-    $('sendBtn').onclick = () => {
-      socket.emit('message:send', { text: $('text').value }, (res) => {
-        if (res.error) $('sendError').textContent = res.error;
-        else { $('text').value = ''; $('sendError').textContent = ''; }
+      socket.on('message:new', (msg) => {
+        if (msg.room !== currentRoom?._id) return;
+        showMessage(msg, 'append');
+        $('messages').scrollTop = $('messages').scrollHeight;
       });
-    };
+      // After a reconnect the server has forgotten our rooms, so open the room again
+      socket.on('connect', () => {
+        if (currentRoom) openRoom(currentRoom).catch((err) => ($('error').textContent = err.message));
+      });
+      socket.on('connect_error', (err) => ($('error').textContent = err.message));
+
+      await loadRooms();
+    });
+
+    onClick('createBtn', async () => {
+      const room = await api('/rooms', 'POST', { name: $('roomName').value });
+      $('roomName').value = '';
+      await loadRooms();
+      await openRoom(room);
+    });
+
+    onClick('joinBtn', async () => {
+      const room = await api(`/rooms/${$('allRooms').value}/join`, 'POST');
+      await loadRooms();
+      await openRoom(room);
+    });
+
+    onClick('olderBtn', () => loadPage(currentRoom._id));
+
+    onClick('sendBtn', async () => {
+      const res = await socket.emitWithAck('message:send', { roomId: currentRoom._id, text: $('text').value });
+      if (res.error) throw new Error(res.error);
+      $('text').value = '';
+    });
   </script>
 </body>
 </html>

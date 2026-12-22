@@ -11,8 +11,9 @@ async function sendMessage(req, res) {
 async function getRoomMessages(req, res) {
   const roomId = req.params.id;
   await roomService.assertMember(roomId, req.userId);
-  const messages = await messageService.getRoomMessages(roomId);
-  res.json(messages);
+  const { before, limit } = req.validQuery;
+  const page = await messageService.getRoomMessages({ roomId, before, limit });
+  res.json(page);
 }
 
 module.exports = { sendMessage, getRoomMessages };

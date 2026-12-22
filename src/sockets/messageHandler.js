@@ -1,26 +1,38 @@
 const messageService = require('../services/messageService');
-const { messageSchema } = require('../validators/schemas');
+const roomService = require('../services/roomService');
+const { joinRoomSchema, socketMessageSchema } = require('../validators/schemas');
+
+// Wraps a socket event: validate the data, run the logic, send the result (or the error) in the ack.
+function handle(schema, logic) {
+  return async (data, ack) => {
+    // A client can send anything as ack; calling a non-function would crash the server
+    const reply = typeof ack === 'function' ? ack : () => {};
+
+    const result = schema.safeParse(data);
+    if (!result.success) return reply({ error: result.error.issues[0].message });
+
+    try {
+      await logic(result.data);
+      reply({ ok: true });
+    } catch (err) {
+      if (!err.status) console.error(err.message);
+      reply({ error: err.status ? err.message : 'Something went wrong' });
+    }
+  };
+}
 
 function registerMessageHandlers(io, socket) {
-  socket.on('message:send', async (data, ack) => {
-    try {
-      const result = messageSchema.safeParse(data);
-      if (!result.success) {
-        return ack?.({ error: result.error.issues[0].message });
-      }
+  socket.on('room:join', handle(joinRoomSchema, async ({ roomId }) => {
+    const room = await roomService.assertMember(roomId, socket.userId);
+    socket.join(`room:${room._id}`);
+  }));
 
-      const message = await messageService.sendMessage({
-        text: result.data.text,
-        senderId: socket.userId,
-      });
-
-      io.emit('message:new', message);
-      ack?.({ ok: true });
-    } catch (err) {
-      console.error(err.message);
-      ack?.({ error: 'Could not send message' });
-    }
-  });
+  socket.on('message:send', handle(socketMessageSchema, async ({ roomId, text }) => {
+    // Checked again here: a client can send without ever calling room:join
+    const room = await roomService.assertMember(roomId, socket.userId);
+    const message = await messageService.sendMessage({ text, senderId: socket.userId, roomId: room._id });
+    io.to(`room:${room._id}`).emit('message:new', message);
+  }));
 }
 
 module.exports = registerMessageHandlers;

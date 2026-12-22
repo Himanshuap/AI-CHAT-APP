@@ -1,7 +1,8 @@
 const express = require('express');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { createRoomSchema, messageSchema } = require('../validators/schemas');
+const validateQuery = require('../middleware/validateQuery');
+const { createRoomSchema, messageSchema, messagesQuerySchema } = require('../validators/schemas');
 const { createRoom, listAllRooms, listMyRooms, joinRoom } = require('../controllers/roomController');
 const { sendMessage, getRoomMessages } = require('../controllers/messageController');
 
@@ -13,7 +14,7 @@ router.post('/', validate(createRoomSchema), createRoom);
 router.get('/', listAllRooms);
 router.get('/mine', listMyRooms);
 router.post('/:id/join', joinRoom);
-router.get('/:id/messages', getRoomMessages);
+router.get('/:id/messages', validateQuery(messagesQuerySchema), getRoomMessages);
 router.post('/:id/messages', validate(messageSchema), sendMessage);
 
 module.exports = router;

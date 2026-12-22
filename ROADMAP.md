@@ -2,12 +2,12 @@
 
 ✅ Phase 0 — REST backend: signup, login (JWT), auth middleware, messages, Zod, Jest tests, Docker
 ✅ Phase 1 — Live chat with Socket.io (socket auth at handshake, ack, broadcast)
-🟡 Phase 2 — Rooms (Piece 1 done: Room model, create / join ($addToSet) / list all / list mine; Piece 2 done: members-only messages)
+✅ Phase 2 — Rooms: members-only messages, socket rooms, cursor pagination, test page, tests
 
 ---
 
-## Phase 2 — Rooms (finish)
-Pieces 1 and 2 are done.
+## ✅ Phase 2 — Rooms
+All pieces are done.
 
 - ✅ **Piece 2: members-only messages**
   - Message model: `room` field (ObjectId ref Room, required, `index: true`)
@@ -15,12 +15,12 @@ Pieces 1 and 2 are done.
   - messageService: sendMessage({ text, senderId, roomId }) and getRoomMessages(roomId)
   - Routes: `GET /rooms/:id/messages` and `POST /rooms/:id/messages` (assertMember first)
   - Remove the old global `/messages` routes
-- **Piece 3: socket rooms**
+- ✅ **Piece 3: socket rooms**
   - `room:join` { roomId } → assertMember → `socket.join('room:<id>')` → ack
   - `message:send` { roomId, text } → Zod → assertMember → save → `io.to('room:<id>').emit('message:new', ...)` → ack
-- **Piece 4: cursor pagination**
+- ✅ **Piece 4: cursor pagination**
   - `GET /rooms/:id/messages?before=<messageId>&limit=20` → `_id < before`, sort `_id` -1 → return `{ messages, nextCursor }`
-- **Piece 5: test page + tests + CI**
+- ✅ **Piece 5: test page + tests + CI**
   - public/index.html: create/join a room, pick a room, load history, "load older", live messages for that room only
   - Tests: non-member gets 403, member gets 200, pagination works
   - Fix GitHub Actions CI (.github/workflows/ci.yml) so `npm test` passes there

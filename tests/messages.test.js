@@ -39,8 +39,8 @@ function sendMessage(token, roomId, body) {
   return request(app).post(`/rooms/${roomId}/messages`).set('Authorization', `Bearer ${token}`).send(body);
 }
 
-function getMessages(token, roomId) {
-  return request(app).get(`/rooms/${roomId}/messages`).set('Authorization', `Bearer ${token}`);
+function getMessages(token, roomId, query = '') {
+  return request(app).get(`/rooms/${roomId}/messages${query}`).set('Authorization', `Bearer ${token}`);
 }
 
 describe('Room messages', () => {
@@ -84,7 +84,7 @@ describe('Room messages', () => {
 
     const res = await getMessages(token, roomId);
     expect(res.status).toBe(200);
-    expect(res.body.map((m) => m.text)).toEqual(['second', 'first']);
+    expect(res.body.messages.map((m) => m.text)).toEqual(['second', 'first']);
   });
 
   test('a non-member gets 403 for reading and sending, and 200 after joining', async () => {
@@ -96,6 +96,39 @@ describe('Room messages', () => {
 
     await request(app).post(`/rooms/${roomId}/join`).set('Authorization', `Bearer ${outsider}`);
     expect((await getMessages(outsider, roomId)).status).toBe(200);
+  });
+
+  test('pagination walks through all messages without gaps or repeats', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    for (const text of ['1', '2', '3', '4', '5']) await sendMessage(token, roomId, { text });
+
+    const pages = [];
+    let query = '?limit=2';
+    while (query) {
+      const { body } = await getMessages(token, roomId, query);
+      pages.push(body.messages.map((m) => m.text));
+      query = body.nextCursor && `?limit=2&before=${body.nextCursor}`;
+    }
+    expect(pages).toEqual([['5', '4'], ['3', '2'], ['1']]);
+  });
+
+  test('nextCursor is null when the last page is exactly full', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    await sendMessage(token, roomId, { text: '1' });
+    await sendMessage(token, roomId, { text: '2' });
+    const res = await getMessages(token, roomId, '?limit=2');
+    expect(res.body.messages.length).toBe(2);
+    expect(res.body.nextCursor).toBeNull();
+  });
+
+  test('a bad cursor or limit returns 400', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    for (const query of ['?before=abc', '?limit=0', '?limit=101', '?limit=abc']) {
+      expect((await getMessages(token, roomId, query)).status).toBe(400);
+    }
   });
 
   test('an invalid or unknown room id returns 404', async () => {
