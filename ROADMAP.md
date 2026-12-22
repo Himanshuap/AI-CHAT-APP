@@ -3,6 +3,7 @@
 ✅ Phase 0 — REST backend: signup, login (JWT), auth middleware, messages, Zod, Jest tests, Docker
 ✅ Phase 1 — Live chat with Socket.io (socket auth at handshake, ack, broadcast)
 ✅ Phase 2 — Rooms: members-only messages, socket rooms, cursor pagination, test page, tests
+✅ Phase 3 — Redis: Socket.io adapter, presence, typing, message cache, Nginx + 2 app servers, k6 load test
 
 ---
 
@@ -25,7 +26,7 @@ All pieces are done.
   - Tests: non-member gets 403, member gets 200, pagination works
   - Fix GitHub Actions CI (.github/workflows/ci.yml) so `npm test` passes there
 
-## Phase 3 — Scale with Redis
+## ✅ Phase 3 — Scale with Redis
 - Add a Redis service to docker-compose (REDIS_URL), use ioredis
 - Socket.io Redis adapter so 2+ app servers share events (Pub/Sub)
 - Presence: online users with Redis keys + TTL (heartbeat). Typing indicator with a short TTL

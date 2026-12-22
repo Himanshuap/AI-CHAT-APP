@@ -1,6 +1,8 @@
 const messageService = require('../services/messageService');
 const roomService = require('../services/roomService');
-const { joinRoomSchema, socketMessageSchema } = require('../validators/schemas');
+const authService = require('../services/authService');
+const presenceService = require('../services/presenceService');
+const { roomIdSchema, socketMessageSchema } = require('../validators/schemas');
 
 // Wraps a socket event: validate the data, run the logic, send the result (or the error) in the ack.
 function handle(schema, logic) {
@@ -22,7 +24,7 @@ function handle(schema, logic) {
 }
 
 function registerMessageHandlers(io, socket) {
-  socket.on('room:join', handle(joinRoomSchema, async ({ roomId }) => {
+  socket.on('room:join', handle(roomIdSchema, async ({ roomId }) => {
     const room = await roomService.assertMember(roomId, socket.userId);
     socket.join(`room:${room._id}`);
   }));
@@ -32,6 +34,16 @@ function registerMessageHandlers(io, socket) {
     const room = await roomService.assertMember(roomId, socket.userId);
     const message = await messageService.sendMessage({ text, senderId: socket.userId, roomId: room._id });
     io.to(`room:${room._id}`).emit('message:new', message);
+  }));
+
+  socket.on('typing', handle(roomIdSchema, async ({ roomId }) => {
+    const room = await roomService.assertMember(roomId, socket.userId);
+    const isNew = await presenceService.startTyping(room._id, socket.userId);
+    if (!isNew) return;
+
+    const user = await authService.getMe(socket.userId);
+    // socket.to = everyone in the room except the person typing
+    socket.to(`room:${room._id}`).emit('typing', { roomId: room._id, userId: user._id, name: user.name });
   }));
 }
 

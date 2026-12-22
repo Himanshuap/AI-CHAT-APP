@@ -1,5 +1,7 @@
 const { z } = require('zod');
 
+const DEFAULT_PAGE_SIZE = 20;
+
 const signupSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(50),
   email: z.string().trim().toLowerCase().email('Invalid email'),
@@ -15,7 +17,7 @@ const messageSchema = z.object({
   text: z.string().trim().min(1, 'Text is required').max(2000),
 });
 
-const joinRoomSchema = z.object({
+const roomIdSchema = z.object({
   roomId: z.string('Room id is required'),
 });
 
@@ -25,7 +27,7 @@ const socketMessageSchema = messageSchema.extend({
 
 const messagesQuerySchema = z.object({
   before: z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid before cursor').optional(),
-  limit: z.coerce.number('Limit must be a number').int().min(1).max(100).default(20),
+  limit: z.coerce.number('Limit must be a number').int().min(1).max(100).default(DEFAULT_PAGE_SIZE),
 });
 
 const createRoomSchema = z.object({
@@ -33,10 +35,11 @@ const createRoomSchema = z.object({
 });
 
 module.exports = {
+  DEFAULT_PAGE_SIZE,
   signupSchema,
   loginSchema,
   messageSchema,
-  joinRoomSchema,
+  roomIdSchema,
   socketMessageSchema,
   messagesQuerySchema,
   createRoomSchema,

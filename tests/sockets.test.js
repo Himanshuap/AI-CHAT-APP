@@ -1,28 +1,43 @@
 require('dotenv').config({ quiet: true });
 const http = require('http');
 const { Server } = require('socket.io');
+const { createAdapter } = require('@socket.io/redis-adapter');
 const { io: connect } = require('socket.io-client');
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../src/app');
 const initSocket = require('../src/sockets');
+const { redis, createPubSub } = require('../src/config/redis');
 const Message = require('../src/models/Message');
 
 jest.setTimeout(30000);
 
-let io;
-let url;
+let server1;
+let server2;
 let clients = [];
+
+// Same setup as src/server.js, on any free port
+async function startServer() {
+  const server = http.createServer(app);
+  const io = new Server(server);
+  const { pub, sub } = createPubSub();
+  io.adapter(createAdapter(pub, sub));
+  initSocket(io);
+  await new Promise((resolve) => server.listen(0, resolve)); // port 0 = any free port
+
+  const stop = async () => {
+    await io.close();
+    await Promise.all([pub.quit(), sub.quit()]);
+  };
+  return { url: `http://localhost:${server.address().port}`, stop };
+}
 
 beforeAll(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {}); // hide connect/disconnect logs
   await mongoose.connect(process.env.MONGO_URL_TEST, { serverSelectionTimeoutMS: 5000 });
-
-  const server = http.createServer(app);
-  io = new Server(server);
-  initSocket(io);
-  await new Promise((resolve) => server.listen(0, resolve)); // port 0 = any free port
-  url = `http://localhost:${server.address().port}`;
+  await redis.connect();
+  server1 = await startServer();
+  server2 = await startServer();
 });
 
 afterEach(async () => {
@@ -32,21 +47,24 @@ afterEach(async () => {
   for (const key in collections) {
     await collections[key].deleteMany({});
   }
+  await redis.flushdb();
 });
 
 afterAll(async () => {
-  await io.close();
+  await server1.stop();
+  await server2.stop();
   await mongoose.disconnect();
+  await redis.quit();
 });
 
 // Signs up a user and returns their token + a connected socket that records received messages
-async function createUser(name) {
+async function createUser(name, server = server1) {
   const user = { name, email: `${name}@gmail.com`, password: 'test1234' };
   await request(app).post('/auth/signup').send(user);
   const res = await request(app).post('/auth/login').send(user);
   const token = res.body.token;
 
-  const socket = connect(url, { auth: { token } });
+  const socket = connect(server.url, { auth: { token } });
   clients.push(socket);
   const received = [];
   socket.on('message:new', (msg) => received.push(msg.text));
@@ -109,5 +127,101 @@ describe('Socket rooms', () => {
     expect(await emit(asha, 'room:join', {})).toEqual({ error: 'Room id is required' });
     expect(await emit(asha, 'room:join', { roomId: 'abc' })).toEqual({ error: 'Room not found' });
     expect(await emit(asha, 'message:send', { roomId, text: ' ' })).toEqual({ error: 'Text is required' });
+  });
+});
+
+// Resolves with the next event of this name, or fails after 3 seconds
+function nextEvent(user, event) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no ${event} event`)), 3000);
+    user.socket.once(event, (data) => {
+      clearTimeout(timer);
+      resolve(data);
+    });
+  });
+}
+
+describe('Two servers sharing Redis', () => {
+  test('users on different servers get each other\'s messages', async () => {
+    const asha = await createUser('asha', server1);
+    const ben = await createUser('ben', server2);
+    const roomId = await createRoom(asha, 'general');
+    await joinRoom(ben, roomId);
+    await emit(asha, 'room:join', { roomId });
+    await emit(ben, 'room:join', { roomId });
+
+    const benGets = nextEvent(ben, 'message:new');
+    await emit(asha, 'message:send', { roomId, text: 'from server 1' });
+    expect((await benGets).text).toBe('from server 1');
+
+    const ashaGets = nextEvent(asha, 'message:new');
+    await emit(ben, 'message:send', { roomId, text: 'from server 2' });
+    expect((await ashaGets).text).toBe('from server 2');
+  });
+
+  test('typing reaches the other user once, not the typer', async () => {
+    const asha = await createUser('asha', server1);
+    const ben = await createUser('ben', server2);
+    const roomId = await createRoom(asha, 'general');
+    await joinRoom(ben, roomId);
+    await emit(asha, 'room:join', { roomId });
+    await emit(ben, 'room:join', { roomId });
+    const events = [];
+    asha.socket.on('typing', () => events.push('asha'));
+    ben.socket.on('typing', ({ name }) => events.push(`ben sees ${name}`));
+
+    await emit(asha, 'typing', { roomId });
+    await emit(asha, 'typing', { roomId });
+
+    // Events arrive in order, so once Ben has the message, every typing event is already there
+    const benGets = nextEvent(ben, 'message:new');
+    await emit(asha, 'message:send', { roomId, text: 'done' });
+    await benGets;
+    expect(events).toEqual(['ben sees asha']);
+  });
+});
+
+describe('Online users', () => {
+  const getOnline = (user, roomId) =>
+    request(app).get(`/rooms/${roomId}/online`).set('Authorization', `Bearer ${user.token}`);
+
+  test('shows only members with a live key, and the key expires', async () => {
+    const asha = await createUser('asha', server1);
+    const ben = await createUser('ben', server2);
+    const roomId = await createRoom(asha, 'general');
+    const names = async () => (await getOnline(asha, roomId)).body.map((user) => user.name).sort();
+
+    expect(await names()).toEqual(['asha']); // Ben is online but not a member
+    const room = (await joinRoom(ben, roomId)).body;
+    expect(await names()).toEqual(['asha', 'ben']);
+
+    const benKey = `online:${room.members[1]}`;
+    const ttl = await redis.ttl(benKey);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(30);
+
+    await redis.del(benKey); // same as the TTL running out
+    expect(await names()).toEqual(['asha']);
+  });
+
+  test('returns an empty list when Redis is down', async () => {
+    const asha = await createUser('asha');
+    const roomId = await createRoom(asha, 'general');
+    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const mget = jest.spyOn(redis, 'mget').mockRejectedValue(new Error('Redis is down'));
+
+    const res = await getOnline(asha, roomId);
+    mget.mockRestore();
+    logError.mockRestore();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  test('a non-member gets 403', async () => {
+    const asha = await createUser('asha');
+    const ben = await createUser('ben');
+    const roomId = await createRoom(asha, 'general');
+    expect((await getOnline(ben, roomId)).status).toBe(403);
   });
 });

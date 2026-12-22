@@ -5,11 +5,14 @@ if (process.env.MONGO_URL_TEST?.startsWith('mongodb+srv')) {
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../src/app');
+const { redis } = require('../src/config/redis');
+const Message = require('../src/models/Message');
 
 jest.setTimeout(30000);
 
 beforeAll(async () => {
   await mongoose.connect(process.env.MONGO_URL_TEST, { serverSelectionTimeoutMS: 5000 });
+  await redis.connect();
 });
 
 afterEach(async () => {
@@ -17,10 +20,13 @@ afterEach(async () => {
   for (const key in collections) {
     await collections[key].deleteMany({});
   }
+  jest.restoreAllMocks();
+  await redis.flushdb();
 });
 
 afterAll(async () => {
   await mongoose.disconnect();
+  await redis.quit();
 });
 
 async function getToken(name = 'Himanshu') {
@@ -135,5 +141,52 @@ describe('Room messages', () => {
     const token = await getToken();
     expect((await getMessages(token, 'abc')).status).toBe(404);
     expect((await getMessages(token, '000000000000000000000000')).status).toBe(404);
+  });
+});
+
+describe('Latest page cache', () => {
+  test('the second read comes from Redis, not Mongo', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    await sendMessage(token, roomId, { text: 'hi' });
+    const find = jest.spyOn(Message, 'find');
+
+    const first = await getMessages(token, roomId);
+    const second = await getMessages(token, roomId);
+
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(second.body).toEqual(first.body);
+  });
+
+  test('a new message clears the cache', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    await sendMessage(token, roomId, { text: 'one' });
+    await getMessages(token, roomId); // fills the cache
+    await sendMessage(token, roomId, { text: 'two' });
+
+    const res = await getMessages(token, roomId);
+    expect(res.body.messages.map((m) => m.text)).toEqual(['two', 'one']);
+  });
+
+  test('an upper-case room id uses the same cache', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    await getMessages(token, roomId.toUpperCase());
+    await sendMessage(token, roomId, { text: 'hi' });
+    const res = await getMessages(token, roomId.toUpperCase());
+    expect(res.body.messages.length).toBe(1);
+  });
+
+  test('messages still work when Redis fails', async () => {
+    const token = await getToken();
+    const roomId = await createRoom(token);
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    for (const command of ['get', 'set', 'del']) {
+      jest.spyOn(redis, command).mockRejectedValue(new Error('Redis is down'));
+    }
+
+    expect((await sendMessage(token, roomId, { text: 'hi' })).status).toBe(201);
+    expect((await getMessages(token, roomId)).body.messages.length).toBe(1);
   });
 });

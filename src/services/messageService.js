@@ -1,11 +1,44 @@
 const Message = require('../models/Message');
+const { redis } = require('../config/redis');
+const { DEFAULT_PAGE_SIZE } = require('../validators/schemas');
+
+const CACHE_TTL = 60; // seconds
+const cacheKey = (roomId) => `room:${roomId}:latest`;
+
+// The cache is only a speed-up: if Redis fails, log it and carry on with Mongo
+async function tryCache(command) {
+  try {
+    return await command();
+  } catch (err) {
+    console.error('Cache error:', err.message);
+    return null;
+  }
+}
 
 async function sendMessage({ text, senderId, roomId }) {
   const message = await Message.create({ text, sender: senderId, room: roomId });
+  await tryCache(() => redis.del(cacheKey(roomId)));
   return message.populate('sender', 'name');
 }
 
+// Cache-aside: look in Redis, on a miss read Mongo and save the result in Redis.
+// Only the latest page is cached: it is what everyone loads when they open a room.
 async function getRoomMessages({ roomId, before, limit }) {
+  const useCache = !before && limit === DEFAULT_PAGE_SIZE;
+
+  if (useCache) {
+    const cached = await tryCache(() => redis.get(cacheKey(roomId)));
+    if (cached) return JSON.parse(cached);
+  }
+
+  const page = await findMessages({ roomId, before, limit });
+
+  // The TTL limits stale data if a message is saved between our Mongo read and this write
+  if (useCache) await tryCache(() => redis.set(cacheKey(roomId), JSON.stringify(page), 'EX', CACHE_TTL));
+  return page;
+}
+
+async function findMessages({ roomId, before, limit }) {
   const filter = { room: roomId };
   if (before) filter._id = { $lt: before };
 

@@ -1,4 +1,5 @@
 const roomService = require('../services/roomService');
+const presenceService = require('../services/presenceService');
 
 async function createRoom(req, res) {
   const room = await roomService.createRoom({ name: req.body.name, userId: req.userId });
@@ -20,4 +21,10 @@ async function joinRoom(req, res) {
   res.json(room);
 }
 
-module.exports = { createRoom, listAllRooms, listMyRooms, joinRoom };
+async function getOnlineUsers(req, res) {
+  const room = await roomService.assertMember(req.params.id, req.userId);
+  const users = await presenceService.getOnlineUsers(room.members);
+  res.json(users);
+}
+
+module.exports = { createRoom, listAllRooms, listMyRooms, joinRoom, getOnlineUsers };
