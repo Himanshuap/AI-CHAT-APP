@@ -181,7 +181,6 @@ describe('Latest page cache', () => {
   test('messages still work when Redis fails', async () => {
     const token = await getToken();
     const roomId = await createRoom(token);
-    jest.spyOn(console, 'error').mockImplementation(() => {});
     for (const command of ['get', 'set', 'del']) {
       jest.spyOn(redis, command).mockRejectedValue(new Error('Redis is down'));
     }

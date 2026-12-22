@@ -1,10 +1,11 @@
 const Redis = require('ioredis');
+const logger = require('./logger');
 
 // Tests use their own Redis database, because they delete every key in it
 const url = process.env.NODE_ENV === 'test' ? process.env.REDIS_URL_TEST : process.env.REDIS_URL;
 if (!url) throw new Error('REDIS_URL (or REDIS_URL_TEST for tests) is missing in .env');
 
-const logError = (err) => console.error('Redis error:', err.message);
+const logError = (err) => logger.error({ err }, 'Redis error');
 
 // lazyConnect: connect only when connect() is called (server.js, tests).
 // The other two make commands fail fast when Redis is down instead of waiting for it,

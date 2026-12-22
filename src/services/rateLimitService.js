@@ -1,3 +1,4 @@
+const logger = require('../config/logger');
 const { redis } = require('../config/redis');
 const httpError = require('../utils/httpError');
 
@@ -20,7 +21,7 @@ async function checkLimit({ name, max, windowSeconds }, id) {
     secondsLeft = results[2][1];
   } catch (err) {
     // If Redis is down, let people in: a working chat matters more than the limit
-    console.error('Rate limit error:', err.message);
+    logger.error({ err }, 'Rate limit error');
     return;
   }
 

@@ -1,4 +1,5 @@
 const { Queue } = require('bullmq');
+const logger = require('../config/logger');
 const { redis } = require('../config/redis');
 const httpError = require('../utils/httpError');
 
@@ -17,7 +18,7 @@ let queue;
 function getQueue() {
   if (!queue) {
     queue = new Queue(QUEUE_NAME, { connection: redis });
-    queue.on('error', (err) => console.error('Queue error:', err.message));
+    queue.on('error', (err) => logger.error({ err }, 'Queue error'));
   }
   return queue;
 }
@@ -27,7 +28,7 @@ async function addAiJob({ type, roomId, question }) {
   try {
     await getQueue().add(type, { roomId, question }, JOB_OPTIONS);
   } catch (err) {
-    console.error('Queue error:', err.message);
+    logger.error({ err }, 'Queue error');
     throw httpError('AI is not available right now', 503);
   }
 }

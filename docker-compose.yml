@@ -7,6 +7,8 @@ x-app: &app
     REDIS_URL: redis://redis:6379
     JWT_SECRET: ${JWT_SECRET}
     JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
     TRUST_PROXY: 1 # Nginx is the one proxy in front of the app
     # ":-" = the value to use when it is not in .env
     STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
@@ -16,6 +18,7 @@ x-app: &app
     S3_BUCKET: ${S3_BUCKET:-}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     AI_MODEL: ${AI_MODEL:-}
+  stop_grace_period: 15s # Docker's default is 10s; our own shutdown limit (10s) must fire first
   # Shared folder: app2 can serve an image that was uploaded to app1
   volumes:
     - uploads:/app/uploads
@@ -25,6 +28,14 @@ x-app: &app
     redis:
       condition: service_healthy
 
+# Only for the app containers: the worker has no HTTP server
+x-healthcheck: &app-healthcheck
+  test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/health"]
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  start_interval: 1s # check often while starting, so Nginx doesn't wait long
+
 services:
   nginx:
     image: nginx:1.27-alpine
@@ -33,17 +44,21 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - app1
-      - app2
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
 
   # 5001 and 5002 are open so we can connect to one chosen server
   app1:
     <<: *app
+    healthcheck: *app-healthcheck
     ports:
       - "5001:5000"
 
   app2:
     <<: *app
+    healthcheck: *app-healthcheck
     ports:
       - "5002:5000"
 

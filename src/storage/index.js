@@ -1,3 +1,4 @@
+const logger = require('../config/logger');
 const { LocalStorage } = require('./LocalStorage');
 const S3Storage = require('./S3Storage');
 
@@ -8,7 +9,7 @@ function createStorage(env) {
 
   const hasKeys = env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY && env.AWS_REGION && env.S3_BUCKET;
   if (!hasKeys) {
-    console.warn('STORAGE_DRIVER is s3 but some AWS settings are missing, using local storage');
+    logger.warn('STORAGE_DRIVER is s3 but some AWS settings are missing, using local storage');
     return new LocalStorage();
   }
 

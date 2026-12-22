@@ -1,4 +1,5 @@
 const { Worker, UnrecoverableError } = require('bullmq');
+const logger = require('../config/logger');
 const { QUEUE_NAME } = require('../queues/aiQueue');
 const messageService = require('../services/messageService');
 const { MAX_STORED_TEXT } = require('../validators/schemas');
@@ -51,14 +52,14 @@ function createAiWorker({ provider, emitter, connection }) {
   // concurrency: AI calls are mostly waiting, so one process can run several at once
   const worker = new Worker(QUEUE_NAME, processJob, { connection, concurrency: 5 });
 
-  worker.on('error', (err) => console.error('Worker error:', err.message));
+  worker.on('error', (err) => logger.error({ err }, 'Worker error'));
   worker.on('failed', async (job, err) => {
-    console.error(`AI job ${job?.id} failed:`, err.message);
+    logger.error({ err, jobId: job?.id }, 'AI job failed');
     if (!job?.finishedOn) return; // it will be retried
     try {
       await postReply(job, 'Sorry, I could not answer. Please try again later.');
     } catch (postErr) {
-      console.error('Could not post the AI error:', postErr.message);
+      logger.error({ err: postErr }, 'Could not post the AI error');
     }
   });
 

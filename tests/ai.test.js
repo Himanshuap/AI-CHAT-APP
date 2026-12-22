@@ -43,8 +43,6 @@ async function startServer() {
 }
 
 beforeAll(async () => {
-  jest.spyOn(console, 'log').mockImplementation(() => {});
-  jest.spyOn(console, 'error').mockImplementation(() => {}); // failed jobs are logged on purpose
   await mongoose.connect(process.env.MONGO_URL_TEST, { serverSelectionTimeoutMS: 5000 });
   await redis.connect();
   connection = createWaitingConnection();

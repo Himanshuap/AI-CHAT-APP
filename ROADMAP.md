@@ -7,6 +7,7 @@
 ✅ Phase 4 — Rate limiting, image upload (local or S3 storage), message factory
 ✅ Phase 5 — AI assistant: @ai and slash commands, BullMQ worker, streamed replies, retries, mock or Claude provider
 ✅ Phase 5.5 — React frontend (Vite, in /client): login, rooms, live chat, typing, online users, images, streamed AI replies
+✅ Phase 6a — Production-ready: pino logging, /health, graceful shutdown, helmet + CORS allowlist, README
 
 ---
 
@@ -59,8 +60,10 @@ All pieces are done.
 - Live messages, typing indicator, online users, image upload, streaming AI reply
 - Minimal clean styling. Uses the same backend
 
-## Phase 6 — Production-ready
+## ✅ Phase 6a — Production-ready
 - Logging with pino (request id per request)
 - /health checks Mongo + Redis. Graceful shutdown on SIGTERM. helmet + a CORS allowlist
-- Deploy on free tiers (e.g. Render/Railway + MongoDB Atlas + Upstash Redis); fix the Atlas connection
 - README: architecture diagram (mermaid), how to run, key design decisions, load-test numbers
+
+## Phase 6b — Deploy
+- Deploy on free tiers (e.g. Render/Railway + MongoDB Atlas + Upstash Redis); fix the Atlas connection

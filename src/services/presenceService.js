@@ -1,3 +1,4 @@
+const logger = require('../config/logger');
 const { redis } = require('../config/redis');
 const User = require('../models/User');
 
@@ -15,7 +16,7 @@ async function getOnlineUsers(userIds) {
     values = await redis.mget(userIds.map((id) => `online:${id}`));
   } catch (err) {
     // The online list is only a nice-to-have: if Redis is down, show nobody instead of an error
-    console.error('Presence error:', err.message);
+    logger.error({ err }, 'Presence error');
     return [];
   }
 

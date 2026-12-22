@@ -1,5 +1,6 @@
 const Message = require('../models/Message');
 const createMessageData = require('../factories/messageFactory');
+const logger = require('../config/logger');
 const { redis } = require('../config/redis');
 const { DEFAULT_PAGE_SIZE } = require('../validators/schemas');
 
@@ -11,7 +12,7 @@ async function tryCache(command) {
   try {
     return await command();
   } catch (err) {
-    console.error('Cache error:', err.message);
+    logger.error({ err }, 'Cache error');
     return null;
   }
 }

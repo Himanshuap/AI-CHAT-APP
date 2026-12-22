@@ -1,3 +1,4 @@
+const logger = require('../config/logger');
 const messageService = require('../services/messageService');
 const roomService = require('../services/roomService');
 const authService = require('../services/authService');
@@ -20,7 +21,7 @@ function handle(schema, logic) {
       const extra = await logic(result.data);
       reply({ ok: true, ...extra });
     } catch (err) {
-      if (!err.status) console.error(err.message);
+      if (!err.status) logger.error({ err, userId: socket.userId }, 'Socket event failed');
       reply({ error: err.status ? err.message : 'Something went wrong' });
     }
   };

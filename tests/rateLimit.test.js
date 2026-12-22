@@ -1,6 +1,7 @@
 require('dotenv').config({ quiet: true });
 const request = require('supertest');
 const mongoose = require('mongoose');
+const logger = require('../src/config/logger');
 const app = require('../src/app');
 const { redis } = require('../src/config/redis');
 const { checkLimit } = require('../src/services/rateLimitService');
@@ -41,7 +42,7 @@ describe('checkLimit', () => {
   });
 
   test('lets requests through when Redis is down', async () => {
-    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(logger, 'error').mockImplementation(() => {});
     const closed = new Promise((resolve) => redis.once('end', resolve));
     redis.disconnect(); // a real lost connection, not a mock
     await closed;

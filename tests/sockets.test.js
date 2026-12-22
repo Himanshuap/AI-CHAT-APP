@@ -37,7 +37,6 @@ async function startServer() {
 }
 
 beforeAll(async () => {
-  jest.spyOn(console, 'log').mockImplementation(() => {}); // hide connect/disconnect logs
   await mongoose.connect(process.env.MONGO_URL_TEST, { serverSelectionTimeoutMS: 5000 });
   await redis.connect();
   server1 = await startServer();
@@ -211,12 +210,10 @@ describe('Online users', () => {
   test('returns an empty list when Redis is down', async () => {
     const asha = await createUser('asha');
     const roomId = await createRoom(asha, 'general');
-    const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
     const mget = jest.spyOn(redis, 'mget').mockRejectedValue(new Error('Redis is down'));
 
     const res = await getOnline(asha, roomId);
     mget.mockRestore();
-    logError.mockRestore();
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);

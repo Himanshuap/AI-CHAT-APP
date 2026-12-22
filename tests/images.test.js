@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const request = require('supertest');
 const mongoose = require('mongoose');
+const logger = require('../src/config/logger');
 const app = require('../src/app');
 const { redis } = require('../src/config/redis');
 const Message = require('../src/models/Message');
@@ -107,7 +108,7 @@ describe('Storage', () => {
   };
 
   test('the env chooses the storage, and s3 without keys uses local', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
     expect(createStorage({})).toBeInstanceOf(LocalStorage);
     expect(createStorage(s3Env)).toBeInstanceOf(S3Storage);
     expect(createStorage({ ...s3Env, AWS_ACCESS_KEY_ID: '' })).toBeInstanceOf(LocalStorage);
