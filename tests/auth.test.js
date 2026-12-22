@@ -5,11 +5,13 @@ if (process.env.MONGO_URL_TEST?.startsWith('mongodb+srv')) {
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../src/app');
+const { redis } = require('../src/config/redis');
 
 jest.setTimeout(30000);
 
 beforeAll(async () => {
   await mongoose.connect(process.env.MONGO_URL_TEST, { serverSelectionTimeoutMS: 5000 });
+  await redis.connect();
 });
 
 afterEach(async () => {
@@ -17,10 +19,12 @@ afterEach(async () => {
   for (const key in collections) {
     await collections[key].deleteMany({});
   }
+  await redis.flushdb(); // resets the login limit
 });
 
 afterAll(async () => {
   await mongoose.disconnect();
+  await redis.quit();
 });
 
 const user = { name: 'Himanshu', email: 'himanshu@gmail.com', password: 'test1234' };

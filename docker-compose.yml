@@ -7,6 +7,16 @@ x-app: &app
     REDIS_URL: redis://redis:6379
     JWT_SECRET: ${JWT_SECRET}
     JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+    TRUST_PROXY: 1 # Nginx is the one proxy in front of the app
+    # ":-" = the value to use when it is not in .env
+    STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    AWS_REGION: ${AWS_REGION:-}
+    S3_BUCKET: ${S3_BUCKET:-}
+  # Shared folder: app2 can serve an image that was uploaded to app1
+  volumes:
+    - uploads:/app/uploads
   depends_on:
     mongo:
       condition: service_started
@@ -53,3 +63,4 @@ services:
 
 volumes:
   mongo-data:
+  uploads:

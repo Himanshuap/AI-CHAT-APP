@@ -8,6 +8,7 @@
     #messages { border: 1px solid #ccc; height: 300px; overflow-y: auto; padding: 8px; margin: 10px 0; }
     #chat, #room, #olderBtn { display: none; }
     #typing { color: gray; height: 20px; }
+    #messages img { display: block; max-width: 200px; max-height: 200px; }
     #error { color: red; }
   </style>
 </head>
@@ -39,6 +40,10 @@
       <div id="typing"></div>
       <input id="text" placeholder="Type a message" />
       <button id="sendBtn">Send</button>
+      <p>
+        <input id="image" type="file" accept="image/png,image/jpeg,image/gif,image/webp" />
+        <button id="imageBtn">Send image</button>
+      </p>
     </div>
   </div>
 
@@ -55,11 +60,13 @@
     const $ = (id) => document.getElementById(id);
 
     async function api(path, method = 'GET', body) {
-      const res = await fetch(path, {
-        method,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: body && JSON.stringify(body),
-      });
+      const headers = { Authorization: `Bearer ${token}` };
+      // For a file (FormData) the browser sets the Content-Type itself
+      if (body && !(body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify(body);
+      }
+      const res = await fetch(path, { method, headers, body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       return data;
@@ -78,7 +85,14 @@
       if (shownIds.has(msg._id)) return;
       shownIds.add(msg._id);
       const div = document.createElement('div');
-      div.textContent = `${msg.sender.name}: ${msg.text}`;
+      div.textContent = `${msg.sender.name}: ${msg.text || ''}`;
+      if (msg.type === 'image') {
+        const img = document.createElement('img');
+        img.src = msg.imageUrl;
+        // The image has no height until it loads, so scroll down again then
+        if (position === 'append') img.onload = () => ($('messages').scrollTop = $('messages').scrollHeight);
+        div.append(img);
+      }
       $('messages')[position](div); // 'append' or 'prepend'
     }
 
@@ -183,6 +197,16 @@
       const res = await socket.emitWithAck('message:send', { roomId: currentRoom._id, text: $('text').value });
       if (res.error) throw new Error(res.error);
       $('text').value = '';
+    });
+
+    // The new message comes back through the socket, like a text message
+    onClick('imageBtn', async () => {
+      const file = $('image').files[0];
+      if (!file) throw new Error('Choose an image first');
+      const form = new FormData();
+      form.append('image', file);
+      await api(`/rooms/${currentRoom._id}/images`, 'POST', form);
+      $('image').value = '';
     });
   </script>
 </body>

@@ -12,7 +12,7 @@ const params = (token) => ({
   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
 });
 
-// Runs once: creates a user and a room with 50 messages
+// Runs once: creates a user and a room with 20 messages (one full page, and the most the rate limit allows at once)
 export function setup() {
   const name = `loadtest-${Date.now()}`;
   const user = JSON.stringify({ name, email: `${name}@example.com`, password: 'test1234' });
@@ -20,7 +20,7 @@ export function setup() {
   const token = http.post(`${BASE_URL}/auth/login`, user, params()).json('token');
 
   const roomId = http.post(`${BASE_URL}/rooms`, JSON.stringify({ name }), params(token)).json('_id');
-  for (let i = 1; i <= 50; i++) {
+  for (let i = 1; i <= 20; i++) {
     http.post(`${BASE_URL}/rooms/${roomId}/messages`, JSON.stringify({ text: `message ${i}` }), params(token));
   }
   return { token, roomId };

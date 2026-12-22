@@ -1,5 +1,7 @@
 require('dotenv').config({ quiet: true });
+const fs = require('fs/promises');
 const http = require('http');
+const path = require('path');
 const { Server } = require('socket.io');
 const { createAdapter } = require('@socket.io/redis-adapter');
 const { io: connect } = require('socket.io-client');
@@ -9,6 +11,7 @@ const app = require('../src/app');
 const initSocket = require('../src/sockets');
 const { redis, createPubSub } = require('../src/config/redis');
 const Message = require('../src/models/Message');
+const { UPLOAD_DIR } = require('../src/storage/LocalStorage');
 
 jest.setTimeout(30000);
 
@@ -23,6 +26,7 @@ async function startServer() {
   const { pub, sub } = createPubSub();
   io.adapter(createAdapter(pub, sub));
   initSocket(io);
+  app.set('io', io);
   await new Promise((resolve) => server.listen(0, resolve)); // port 0 = any free port
 
   const stop = async () => {
@@ -223,5 +227,40 @@ describe('Online users', () => {
     const ben = await createUser('ben');
     const roomId = await createRoom(asha, 'general');
     expect((await getOnline(ben, roomId)).status).toBe(403);
+  });
+});
+
+describe('Phase 4: images and limits', () => {
+  test('an uploaded image reaches a user on the other server', async () => {
+    const asha = await createUser('asha', server1);
+    const ben = await createUser('ben', server1); // app.js emits through server2's io
+    const roomId = await createRoom(asha, 'general');
+    await joinRoom(ben, roomId);
+    await emit(ben, 'room:join', { roomId });
+
+    const benGets = nextEvent(ben, 'message:new');
+    const res = await request(app)
+      .post(`/rooms/${roomId}/images`)
+      .set('Authorization', `Bearer ${asha.token}`)
+      .attach('image', Buffer.from('fake'), { filename: 'a.png', contentType: 'image/png' });
+    await fs.unlink(path.join(UPLOAD_DIR, path.basename(res.body.imageUrl)));
+
+    expect((await benGets).imageUrl).toBe(res.body.imageUrl);
+  });
+
+  test('REST and socket messages share one limit of 20', async () => {
+    const asha = await createUser('asha');
+    const roomId = await createRoom(asha, 'general');
+    const sendRest = () =>
+      request(app).post(`/rooms/${roomId}/messages`).set('Authorization', `Bearer ${asha.token}`).send({ text: 'hi' });
+
+    for (let i = 0; i < 10; i++) {
+      expect((await sendRest()).status).toBe(201);
+      expect(await emit(asha, 'message:send', { roomId, text: 'hi' })).toEqual({ ok: true });
+    }
+
+    expect((await sendRest()).status).toBe(429);
+    expect((await emit(asha, 'message:send', { roomId, text: 'hi' })).error).toMatch(/Too many requests/);
+    expect(await Message.countDocuments()).toBe(20);
   });
 });

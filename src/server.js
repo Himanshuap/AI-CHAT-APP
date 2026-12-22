@@ -18,6 +18,7 @@ async function start() {
   const { pub, sub } = createPubSub();
   io.adapter(createAdapter(pub, sub));
   initSocket(io);
+  app.set('io', io); // lets a REST controller emit to a room (image upload)
 
   server.listen(process.env.PORT, () => {
     console.log(`Server running on port ${process.env.PORT}`);

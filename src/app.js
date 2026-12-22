@@ -2,11 +2,21 @@ const path = require('path');
 const express = require('express');
 const authRoutes = require('./routes/authRoutes');
 const roomRoutes = require('./routes/roomRoutes'); 
+const { UPLOAD_DIR } = require('./storage/LocalStorage');
 
 const app = express();
 
+// Behind Nginx, req.ip is Nginx's IP unless we read the real one from X-Forwarded-For.
+// TRUST_PROXY = number of proxies in front of us. Default 0, because without a proxy
+// anyone could fake that header and get around the login limit.
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public'))); 
+// nosniff: the browser must treat the file as an image, even if its content is really HTML
+app.use('/uploads', express.static(UPLOAD_DIR, {
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+}));
 
 app.get('/health', (req, res) => res.json({ ok: true }));
 

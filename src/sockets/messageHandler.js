@@ -2,6 +2,7 @@ const messageService = require('../services/messageService');
 const roomService = require('../services/roomService');
 const authService = require('../services/authService');
 const presenceService = require('../services/presenceService');
+const { checkLimit, MESSAGE_LIMIT } = require('../services/rateLimitService');
 const { roomIdSchema, socketMessageSchema } = require('../validators/schemas');
 
 // Wraps a socket event: validate the data, run the logic, send the result (or the error) in the ack.
@@ -30,6 +31,8 @@ function registerMessageHandlers(io, socket) {
   }));
 
   socket.on('message:send', handle(socketMessageSchema, async ({ roomId, text }) => {
+    // Same counter as the REST routes, so using both doesn't double the limit
+    await checkLimit(MESSAGE_LIMIT, socket.userId);
     // Checked again here: a client can send without ever calling room:join
     const room = await roomService.assertMember(roomId, socket.userId);
     const message = await messageService.sendMessage({ text, senderId: socket.userId, roomId: room._id });

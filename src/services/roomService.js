@@ -1,11 +1,6 @@
 const mongoose = require('mongoose');
 const Room = require('../models/Room');
-
-function httpError(message, status) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
+const httpError = require('../utils/httpError');
 
 async function createRoom({ name, userId }) {
   const existing = await Room.findOne({ name });

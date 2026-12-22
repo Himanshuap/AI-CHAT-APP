@@ -1,4 +1,5 @@
 const Message = require('../models/Message');
+const createMessageData = require('../factories/messageFactory');
 const { redis } = require('../config/redis');
 const { DEFAULT_PAGE_SIZE } = require('../validators/schemas');
 
@@ -15,8 +16,8 @@ async function tryCache(command) {
   }
 }
 
-async function sendMessage({ text, senderId, roomId }) {
-  const message = await Message.create({ text, sender: senderId, room: roomId });
+async function sendMessage({ type = 'text', text, imageUrl, senderId, roomId }) {
+  const message = await Message.create(createMessageData({ type, text, imageUrl, senderId, roomId }));
   await tryCache(() => redis.del(cacheKey(roomId)));
   return message.populate('sender', 'name');
 }

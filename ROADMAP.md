@@ -4,6 +4,7 @@
 ✅ Phase 1 — Live chat with Socket.io (socket auth at handshake, ack, broadcast)
 ✅ Phase 2 — Rooms: members-only messages, socket rooms, cursor pagination, test page, tests
 ✅ Phase 3 — Redis: Socket.io adapter, presence, typing, message cache, Nginx + 2 app servers, k6 load test
+✅ Phase 4 — Rate limiting, image upload (local or S3 storage), message factory
 
 ---
 
@@ -35,7 +36,7 @@ All pieces are done.
   Proof: a user on app1 and a user on app2 receive each other's messages
 - A small k6 load-test script; write the results in README
 
-## Phase 4 — Protection + files
+## ✅ Phase 4 — Protection + files
 - Rate limiting with Redis, as our own small middleware (no library, so I can explain it):
   login 5/min per IP, messages 20 per 10s per user (REST and socket)
 - Image upload in messages (multer). Storage interface (Strategy/Adapter):
