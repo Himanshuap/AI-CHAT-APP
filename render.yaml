@@ -30,6 +30,6 @@ services:
       - key: NODE_ENV
         value: production
       - key: TRUST_PROXY # check it after the deploy, see DEPLOY.md
-        value: "1"
+        value: "2"
       - key: RUN_WORKER_IN_PROCESS # the free plan has no separate worker service
         value: "true"

@@ -73,7 +73,7 @@ Never put a secret in a file you commit. All values here are fake.
 | `JWT_EXPIRES_IN` | `7d` | How long a login lasts | In the file |
 | `NODE_ENV` | `production` | Express and other packages run in production mode | In the file |
 | `RUN_WORKER_IN_PROCESS` | `true` | Runs the AI worker inside the web server | In the file |
-| `TRUST_PROXY` | `1` | Finds the user's real IP for the login limit. **Check it after the deploy** (below) | In the file |
+| `TRUST_PROXY` | `2` | Finds the user's real IP for the login limit. **Check it after the deploy** (below) | In the file |
 
 **Optional** (not in the Blueprint; add them in the dashboard, a sync keeps them)
 
@@ -115,22 +115,34 @@ Invoke-RestMethod "$url/health"     # status ok, mongo up, redis up
 
 ### Check TRUST_PROXY
 
-Render doesn't document how many proxies are in front of the app, so `1` is a starting value. Two tests.
-With the Blueprint, change the value in `render.yaml` and push, not in the dashboard.
+Render doesn't document how many proxies are in front of the app, so we test it. `1` was too low on our live app
+(test 1 failed), so the next value to test is `2`.
+With the Blueprint, change the value in `render.yaml` and push, not in the dashboard. After every change, repeat all
+three tests in this order. Wait a minute between them, because the limit counts per minute.
 
-**Too high?** Then anyone can fake their IP and get around the login limit. This sends 6 logins, each with a different fake IP:
+**1. Too low?** Then the app sees the IPs of Render's proxies, which change between requests. This sends 12 normal logins:
 
 ```powershell
-1..6 | ForEach-Object {
+1..12 | ForEach-Object {
+  curl.exe -s -o NUL -w "%{http_code}\n" -X POST "$url/auth/login"
+}
+```
+
+The first 5 are `400` (no email or password was sent) and all the others must be `429`.
+If a `400` comes after the 5th, raise `TRUST_PROXY` by 1.
+
+**2. Too high?** Then anyone can fake their IP and get around the login limit. The same test, with a different fake IP each time:
+
+```powershell
+1..12 | ForEach-Object {
   curl.exe -s -o NUL -w "%{http_code}\n" -X POST "$url/auth/login" -H "X-Forwarded-For: 10.0.0.$_"
 }
 ```
 
-The 6th must be `429`. If it isn't, lower `TRUST_PROXY` by 1 and test again.
+The result must be the same as in test 1. If test 1 passed but this one doesn't, lower `TRUST_PROXY` by 1.
 
-**Too low?** Then the app sees a proxy's IP, and different users share one limit. Right after the 6th request, log in from
-another network (a phone on mobile data). It must work. If it says "Too many requests", raise `TRUST_PROXY` by 1
-and repeat both tests.
+**3. Shared limit?** Right after test 2, log in from another network (a phone on mobile data). It must work.
+If it says "Too many requests", the app still sees a proxy's IP: raise `TRUST_PROXY` by 1.
 
 ## Limits of the free plan
 

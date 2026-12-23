@@ -8,12 +8,11 @@
 ✅ Phase 5 — AI assistant: @ai and slash commands, BullMQ worker, streamed replies, retries, mock or Claude provider
 ✅ Phase 5.5 — React frontend (Vite, in /client): login, rooms, live chat, typing, online users, images, streamed AI replies
 ✅ Phase 6a — Production-ready: pino logging, /health, graceful shutdown, helmet + CORS allowlist, README
+✅ Phase 6b — Deployed on Render's free plan with MongoDB Atlas: https://chat-app-etcq.onrender.com
 
 ---
 
 ## ✅ Phase 2 — Rooms
-All pieces are done.
-
 - ✅ **Piece 2: members-only messages**
   - Message model: `room` field (ObjectId ref Room, required, `index: true`)
   - roomService.assertMember(roomId, userId): invalid id → 404, room missing → 404, not a member → 403 (compare with ObjectId `.equals()`, not `===`)
@@ -65,5 +64,5 @@ All pieces are done.
 - /health checks Mongo + Redis. Graceful shutdown on SIGTERM. helmet + a CORS allowlist
 - README: architecture diagram (mermaid), how to run, key design decisions, load-test numbers
 
-## Phase 6b — Deploy
-- Deploy on free tiers (e.g. Render/Railway + MongoDB Atlas + Upstash Redis); fix the Atlas connection
+## ✅ Phase 6b — Deploy
+- Deploy on free tiers: Render (web service + Key Value) + MongoDB Atlas, with a Blueprint (render.yaml)

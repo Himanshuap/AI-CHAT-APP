@@ -1,5 +1,12 @@
 # AI Chat App
 
+**Live demo:** https://chat-app-etcq.onrender.com
+
+> The demo runs on Render's free plan:
+> - It sleeps after 15 minutes without traffic, so the first load can take about a minute.
+> - Uploaded images are lost when it restarts.
+> - It is a single instance. The 2 servers + Nginx described below run with Docker Compose.
+
 A group chat with live messages, images and an AI assistant. It runs on several servers at once,
 and users on different servers still see each other's messages.
 
