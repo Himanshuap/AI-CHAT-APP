@@ -8,6 +8,8 @@ One Render web service, built from the `Dockerfile`, runs everything: the React 
 | Redis | Render Key Value (free) |
 | MongoDB | MongoDB Atlas (free cluster) |
 
+The two Render parts are described in [`render.yaml`](render.yaml), a Render **Blueprint**: Render reads the file and creates them for you.
+
 Nginx and the second app container are only for docker-compose. Render has its own load balancer.
 
 ## 1. MongoDB Atlas
@@ -18,13 +20,36 @@ Nginx and the second app container are only for docker-compose. Render has its o
    The database is then protected only by its password, so use a long random one.
 3. Copy the connection string and add the database name `chatapp` before the `?`.
 
-## 2. Render Key Value
+## 2. Create the Blueprint
+
+1. Commit `render.yaml` and push it to GitHub.
+2. In the Render dashboard: **New → Blueprint**, then **Connect** next to the repository.
+3. Give the Blueprint a name and choose the branch `main`. Render finds `render.yaml` in the root of the repository.
+4. Render asks for `MONGO_URL`. Paste the Atlas connection string from step 1.
+5. Check the list: one Key Value instance and one web service, both **Free**. Click **Deploy Blueprint**.
+6. When the deploy is done, do the checks in "Check the deployment" below.
+
+Good to know:
+
+- A workspace can have only **one** free Key Value instance. If you already have one, the Blueprint can't create another.
+- The region can't be changed after creation.
+- **Later changes:** edit `render.yaml` and push. Render applies it automatically. If you change one of its values only
+  in the dashboard, the next sync overwrites it.
+- **`MONGO_URL`** is asked only once. Change it later in the dashboard: web service → **Environment**.
+- **`JWT_SECRET`** is generated once and stays the same, so users stay logged in after a deploy.
+- Removing a service from `render.yaml` doesn't delete it on Render. Delete it in the dashboard too.
+
+## Without the Blueprint (by hand)
+
+Skip this if you used the Blueprint. It creates the same two parts with clicks.
+
+### Render Key Value
 
 1. **New → Key Value**, plan **Free**, in the **same region** you will use for the web service.
 2. Set the **maxmemory policy** to `noeviction`. With other policies Redis may delete queued AI jobs when it is full.
 3. Copy the **Internal** URL.
 
-## 3. Render web service
+### Render web service
 
 1. Push the code to GitHub. **New → Web Service**, choose the repository.
 2. Language **Docker**, plan **Free**, same region as Key Value.
@@ -35,20 +60,22 @@ Nginx and the second app container are only for docker-compose. Render has its o
 
 ## Environment variables
 
-Enter them in the Render dashboard, never in a file you commit. All values here are fake.
+The Blueprint sets all the required ones; the last column shows how. By hand, enter them in the Render dashboard.
+Never put a secret in a file you commit. All values here are fake.
 
 **Required**
 
-| Name | Value | Why |
-|---|---|---|
-| `MONGO_URL` | `mongodb+srv://USER:PASSWORD@cluster0.example.mongodb.net/chatapp?retryWrites=true&w=majority` | Atlas connection string |
-| `REDIS_URL` | `redis://red-xxxxxxxxxxxx:6379` | Internal URL of the Key Value instance |
-| `JWT_SECRET` | a new long random string (command below) | Signs the login tokens. Don't reuse the local one |
-| `JWT_EXPIRES_IN` | `7d` | How long a login lasts |
-| `RUN_WORKER_IN_PROCESS` | `true` | Runs the AI worker inside the web server |
-| `TRUST_PROXY` | `2` | Finds the user's real IP for the login limit. **Check it after the deploy** (below) |
+| Name | Value | Why | In the Blueprint |
+|---|---|---|---|
+| `MONGO_URL` | `mongodb+srv://USER:PASSWORD@cluster0.example.mongodb.net/chatapp?retryWrites=true&w=majority` | Atlas connection string | Render asks you |
+| `REDIS_URL` | `redis://red-xxxxxxxxxxxx:6379` | Internal URL of the Key Value instance | Taken from Key Value |
+| `JWT_SECRET` | a new long random string (command below) | Signs the login tokens. Don't reuse the local one | Generated |
+| `JWT_EXPIRES_IN` | `7d` | How long a login lasts | In the file |
+| `NODE_ENV` | `production` | Express and other packages run in production mode | In the file |
+| `RUN_WORKER_IN_PROCESS` | `true` | Runs the AI worker inside the web server | In the file |
+| `TRUST_PROXY` | `1` | Finds the user's real IP for the login limit. **Check it after the deploy** (below) | In the file |
 
-**Optional**
+**Optional** (not in the Blueprint; add them in the dashboard, a sync keeps them)
 
 | Name | Value | Why |
 |---|---|---|
@@ -63,7 +90,7 @@ Enter them in the Render dashboard, never in a file you commit. All values here 
 **Don't set `PORT`.** Render sets it (10000 by default) and the app listens on it.
 `MONGO_URL_TEST` and `REDIS_URL_TEST` are only for tests.
 
-Create a `JWT_SECRET` (PowerShell):
+Create a `JWT_SECRET` by hand (PowerShell; not needed with the Blueprint):
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
@@ -88,7 +115,8 @@ Invoke-RestMethod "$url/health"     # status ok, mongo up, redis up
 
 ### Check TRUST_PROXY
 
-Render doesn't document how many proxies are in front of the app, so `2` is a starting value. Two tests:
+Render doesn't document how many proxies are in front of the app, so `1` is a starting value. Two tests.
+With the Blueprint, change the value in `render.yaml` and push, not in the dashboard.
 
 **Too high?** Then anyone can fake their IP and get around the login limit. This sends 6 logins, each with a different fake IP:
 

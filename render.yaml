@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Render Blueprint: creates everything on Render's free plan. Steps are in DEPLOY.md.
+# No secrets in this file: it is committed to GitHub.
+services:
+  - type: keyvalue # Render's Redis
+    name: chat-app-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction # other policies may delete queued AI jobs when Redis is full
+    ipAllowList: [] # no access from the internet, only from our own Render services
+
+  - type: web
+    name: chat-app
+    runtime: docker # builds the Dockerfile next to this file
+    plan: free
+    region: singapore # must match Redis, or the internal connection doesn't work
+    healthCheckPath: /health
+    envVars:
+      - key: MONGO_URL
+        sync: false # Render asks for it when you create the Blueprint
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: chat-app-redis
+          property: connectionString # the internal URL
+      - key: JWT_SECRET
+        generateValue: true # Render creates a random value once and keeps it
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY # check it after the deploy, see DEPLOY.md
+        value: "1"
+      - key: RUN_WORKER_IN_PROCESS # the free plan has no separate worker service
+        value: "true"
