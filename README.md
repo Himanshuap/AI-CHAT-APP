@@ -69,6 +69,8 @@ npm test --prefix client
 
 All settings are listed in `.env.example`.
 
+**Deploy:** see [DEPLOY.md](DEPLOY.md) for Render's free plan.
+
 ## Key design decisions
 
 | Decision | Why |

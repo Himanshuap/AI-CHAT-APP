@@ -24,6 +24,14 @@ async function start() {
   initSocket(io);
   app.set('io', io); // lets a REST controller emit to a room (image upload)
 
+  // For hosts where we only get one process (Render's free plan). Otherwise run: npm run worker
+  let stopAiWorker = async () => {};
+  if (process.env.RUN_WORKER_IN_PROCESS === 'true') {
+    // Loaded only here, so a normal chat server doesn't load the AI code
+    const startAiWorker = require('./workers/startAiWorker');
+    stopAiWorker = startAiWorker();
+  }
+
   server.listen(process.env.PORT, () => {
     logger.info(`Server running on port ${process.env.PORT}`);
   });
@@ -31,7 +39,8 @@ async function start() {
   onShutdown(async () => {
     // Disconnects the sockets, stops new connections and waits for running requests.
     // The databases close last, because those requests still need them.
-    await io.close();
+    // The worker stops together with them, so both share the 10s shutdown limit.
+    await Promise.all([io.close(), stopAiWorker()]);
     await Promise.all([pub.quit(), sub.quit(), redis.quit()]);
     await mongoose.disconnect();
   });
